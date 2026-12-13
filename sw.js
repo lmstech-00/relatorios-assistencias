@@ -1,6 +1,6 @@
 // Service worker: guarda o app no aparelho para abrir sem internet.
 // Os dados vão para a planilha pelo próprio app (fila offline); aqui só cacheamos os arquivos.
-const VERSAO = 'reunioes-v1';
+const VERSAO = 'reunioes-v2';
 const ARQUIVOS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './apps-script/Code.gs'];
 
 self.addEventListener('install', e => {

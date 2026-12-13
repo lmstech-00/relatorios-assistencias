@@ -227,7 +227,7 @@ code{font-size:13px;background:var(--acc2);padding:1px 5px;border-radius:5px;ove
     <details id="cfgbox">
       <summary>Conectar à planilha (fazer uma vez)</summary>
       <ol class="passos">
-        <li>Abra a sua planilha no Google Sheets → <b>Extensões → Apps Script</b>.</li>
+        <li>Abra a planilha <a href="https://docs.google.com/spreadsheets/d/1-34bp_njv06ZDf3BdHnZFGFIatF4RlV2-4vRp_BUlHM/edit" target="_blank" rel="noopener">Assistência reuniões</a> no computador → <b>Extensões → Apps Script</b>.</li>
         <li>Apague o que estiver lá e cole o script <button class="mini" id="gscopiar" type="button">Copiar script</button> <a href="apps-script/Code.gs" download>baixar Code.gs</a> <span class="msg" id="gscmsg" role="status"></span></li>
         <li>Na linha <code>const PIN = 'TROQUE-ESTE-PIN';</code> troque pelo seu PIN (ex.: <code>'7391'</code>) e salve.</li>
         <li><b>Implantar → Nova implantação</b> → tipo <b>App da Web</b> · Executar como: <b>Eu</b> · Quem pode acessar: <b>Qualquer pessoa</b> → Implantar e autorize.</li>
@@ -609,7 +609,9 @@ $('copiarTudo').addEventListener('click',()=>copiar([CAB,...meses().sort().map(y
 const K={cache:'rr-cache',fila:'rr-fila',cfg:'rr-config',vis:'rr-ultima-sinc'};
 const ler=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');return v??d}catch(e){return d}};
 const grava=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const PLANILHA_RAIZ='https://docs.google.com/spreadsheets/d/1-34bp_njv06ZDf3BdHnZFGFIatF4RlV2-4vRp_BUlHM/edit';
 let cfg=ler(K.cfg,{url:'',pin:'',planilha:''});
+if(!cfg.planilha)cfg.planilha=PLANILHA_RAIZ;
 let fila=ler(K.fila,[]);
 itens=ler(K.cache,[]);
 function aplica(lista,op){
@@ -647,6 +649,7 @@ async function sincronizar(){
     itens=lista;grava(K.cache,itens);
     if(j.planilha&&/^https:\/\/docs\.google\.com\//.test(j.planilha)&&j.planilha!==cfg.planilha){cfg.planilha=j.planilha;grava(K.cfg,cfg)}
     grava(K.vis,Date.now());render();
+    if(j.planilha&&!j.planilha.includes('1-34bp_njv06ZDf3BdHnZFGFIatF4RlV2-4vRp_BUlHM'))throw {code:'outra'};
   })();
   try{await sincronizando;estado();return true}
   catch(e){estado(e);return false}
@@ -657,7 +660,8 @@ const ERROS={offline:'Sem internet. Tudo fica salvo no aparelho e vai para a pla
   ocupado:'A planilha está ocupada. Tentando de novo em instantes…',
   http:'Não consegui falar com o script. Confira a URL e se a implantação está como "Qualquer pessoa".',
   resposta:'A URL não respondeu como o script esperado. Confira se colou a URL do App da Web (termina em /exec).',
-  falha:'O script deu erro na planilha.'};
+  falha:'O script deu erro na planilha.',
+  outra:'Atenção: o script está colado em OUTRA planilha, não na "Assistência reuniões". Os dados estão indo para lá.'};
 function estado(e){
   const n=fila.length, t=ler(K.vis,0);
   const quando=t?new Date(t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
@@ -677,13 +681,13 @@ $('gsconectar').addEventListener('click',async()=>{
   const url=$('gsurl').value.trim(),pin=$('gspin').value.trim();
   if(!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)){$('gsmsg').textContent='A URL deve começar com https://script.google.com/… (a URL do App da Web).';$('gsmsg').style.color='var(--bad)';return}
   if(!pin){$('gsmsg').textContent='Digite o PIN que você colocou no script.';$('gsmsg').style.color='var(--bad)';return}
-  cfg={url,pin,planilha:''};grava(K.cfg,cfg);
+  cfg={url,pin,planilha:PLANILHA_RAIZ};grava(K.cfg,cfg);
   $('gsmsg').textContent='Conectando…';$('gsmsg').style.color='var(--acc)';
   const ok=await sincronizar();
   if(ok){$('cfgbox').open=false;$('gsmsg').textContent='Conectado! '+$('gsmsg').textContent}
 });
 $('gsdesc').addEventListener('click',()=>{const b=$('gsdesc');if(!b.dataset.c){b.dataset.c=1;b.textContent='Toque de novo para desconectar';setTimeout(()=>{delete b.dataset.c;b.textContent='Desconectar'},3000);return}
-  delete b.dataset.c;b.textContent='Desconectar';cfg={url:'',pin:'',planilha:''};grava(K.cfg,cfg);$('gsurl').value='';$('gspin').value='';estado()});
+  delete b.dataset.c;b.textContent='Desconectar';cfg={url:'',pin:'',planilha:PLANILHA_RAIZ};grava(K.cfg,cfg);$('gsurl').value='';$('gspin').value='';estado()});
 $('gscopiar').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('gscode').textContent.trim());$('gscmsg').textContent='Script copiado.'}catch(e){$('gscmsg').textContent='Não deu para copiar; baixe o arquivo Code.gs.'}setTimeout(()=>$('gscmsg').textContent='',3000)});
 window.addEventListener('online',sincronizar);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sincronizar()});
