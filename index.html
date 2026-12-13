@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2457c5">
+<meta name="description" content="Registre a assistência das reuniões (presencial e Zoom) e gere o relatório mensal, sincronizado com uma planilha Google.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Reuniões">
+<title>Relatório de reuniões</title>
+<style>
+/* VOICE: calmo, administrativo, preciso — ficha de secretaria
+   IDEA: a ficha de assistência em papel: preenche em cima, o resumo do mês sai embaixo
+   PICTURE: o próprio formulário + o cartão do relatório com números grandes
+   COLOUR: branco, tinta #14213d, azul #2457c5 de destaque, coral #e4572e só p/ excluir
+   TYPE/LAYOUT: Figtree; duas colunas acima de 900px (ficha | relatório), empilha no celular */
+:root{color-scheme:light dark;--bg:light-dark(#f6f7fb,#0f1420);--card:light-dark(#fff,#182033);--ink:light-dark(#14213d,#e8ecf6);--mute:light-dark(#5b6680,#9aa6bf);--line:light-dark(#dde2ee,#2a3550);--acc:light-dark(#2457c5,#7aa2ff);--acc2:light-dark(#e9efff,#1f2b4a);--bad:#e4572e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.05;text-wrap:balance;margin:0}
+button,input,select{font:inherit;font-size:16px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,3vw,28px)}
+.mute{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:1240px;margin:0 auto;padding:max(clamp(20px,4vw,48px),env(safe-area-inset-top)) max(4vw,14px,env(safe-area-inset-right)) max(40px,env(safe-area-inset-bottom)) max(4vw,14px,env(safe-area-inset-left))}
+header h1{font-size:clamp(30px,5vw,44px);font-weight:800}
+header p{margin:.4em 0 0}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;margin-top:24px}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,410px) minmax(0,1fr)}}
+form{display:grid;gap:16px}
+label{display:grid;gap:6px;font-weight:600;font-size:15px}
+input,select{height:48px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:flex;align-items:center;justify-content:center;min-height:48px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-weight:600;text-align:center;padding:4px 8px}
+.seg input:checked+span{background:var(--acc);border-color:var(--acc);color:#fff}
+.seg input:focus-visible+span{outline:3px solid var(--acc);outline-offset:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.btn{min-height:48px;border:0;border-radius:10px;background:var(--acc);color:#fff;font-weight:700;cursor:pointer;padding:0 18px}
+.btn.ghost{background:transparent;color:var(--acc);border:1px solid var(--line)}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.msg{min-height:1.4em;font-size:14px;font-weight:600}
+[hidden]{display:none!important}
+.seg3{grid-template-columns:repeat(3,1fr)}
+.blk{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);display:grid;gap:10px}
+.blkh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.blkh .mute{font-size:13px}
+.tally{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:10px;align-items:center}
+.tally button{height:64px;border-radius:14px;border:0;font-size:30px;font-weight:800;background:var(--acc2);color:var(--acc);cursor:pointer}
+.tally button.plus{background:var(--acc);color:#fff}
+.tally input{height:64px;text-align:center;font-size:40px;font-weight:800;font-variant-numeric:tabular-nums;background:var(--card)}
+.quick{display:flex;gap:8px;flex-wrap:wrap}
+.quick button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-weight:700;cursor:pointer}
+.zin{font-size:22px!important;font-weight:800;text-align:center}
+details#enq summary{cursor:pointer;font-weight:700;color:var(--acc);min-height:32px;display:flex;align-items:center}
+.poll{display:grid;gap:6px}
+.pr{display:grid;grid-template-columns:78px minmax(0,1fr) auto 46px;gap:8px;align-items:center;font-size:15px}
+.bar{height:8px;background:var(--acc2);border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);width:0}
+.st{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.st button{width:40px;height:44px;border:0;background:var(--acc2);color:var(--acc);font-size:18px;font-weight:800;cursor:pointer}
+.st input{width:44px;height:44px;border:0;border-radius:0;padding:0;text-align:center;font-weight:700;background:none;-moz-appearance:textfield}
+.st input::-webkit-inner-spin-button{appearance:none}
+.pr .sub{text-align:right;color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+@media(max-width:420px){.pr{grid-template-columns:70px auto minmax(0,1fr)}.pr .bar{display:none}}
+.lin{display:flex!important;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;font-weight:600;font-size:15px}
+.lin input{width:96px;text-align:center}
+.s2{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.s2 button{min-height:44px;min-width:48px;border:0;background:var(--card);color:var(--ink);font-weight:800;cursor:pointer}
+.s2 button[aria-pressed=true]{background:var(--acc);color:#fff}
+.foto{display:inline-flex!important;align-items:center;justify-content:center;cursor:pointer;gap:6px}
+.fotobtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(max-width:420px){.fotobtns{grid-template-columns:1fr}}
+.fotoprev{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;align-items:center;margin-top:8px}
+.fotoprev img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.fotoprev .msg{margin:0}
+.tot{display:flex;justify-content:space-between;align-items:baseline;padding:4px 2px;border-top:1px solid var(--line)}
+.tot span{font-weight:700}.tot b{font-size:clamp(36px,6vw,48px);font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums;line-height:1.1}
+.wamsg{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:14px}
+.wamsg pre{margin:0;white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;font:15px/1.5 inherit;font-family:inherit}
+.btn.wa{background:#1f8f55;display:inline-flex;align-items:center;text-decoration:none}
+</style>
+<div class="wrap">
+<header>
+  <div class="hd"><h1>Relatório de reuniões</h1><button class="btn" id="instalar" type="button" hidden>Instalar app</button></div>
+  <p class="mute" id="iosdica" hidden>No iPhone: toque em Compartilhar e depois em <b>Adicionar à Tela de Início</b> para instalar.</p>
+  <p class="mute">Conte a assistência, salve e envie a mensagem. O relatório do mês e a planilha Google se atualizam sozinhos — funciona até sem internet.</p>
+</header>
+<div class="grid">
+<section class="card" aria-labelledby="ft">
+  <h2 id="ft" style="font-size:22px;margin-bottom:16px">Registrar reunião</h2>
+  <form id="f" autocomplete="off">
+    <fieldset style="border:0;padding:0;margin:0">
+      <legend style="font-weight:600;font-size:15px;margin-bottom:6px">Tipo de reunião</legend>
+      <div class="seg seg3">
+        <label><input type="radio" name="tipo" value="meio" checked><span>Meio de semana</span></label>
+        <label><input type="radio" name="tipo" value="fim"><span>Fim de semana</span></label>
+        <label><input type="radio" name="tipo" value="especial"><span>Especial</span></label>
+      </div>
+    </fieldset>
+    <label id="cwrap" hidden>Qual reunião especial?<input id="coment" maxlength="60" placeholder="ex.: Celebração"></label>
+    <label>Data<input type="date" id="data" required></label>
+    <p class="mute" id="auto" style="margin:-8px 0 0"></p>
+
+    <div class="blk">
+      <div class="blkh"><b>Presencial</b><span class="mute">toque + a cada pessoa ou digite</span></div>
+      <div class="tally">
+        <button type="button" id="pm" aria-label="Menos um">−</button>
+        <input type="number" id="pres" min="0" step="1" inputmode="numeric" required aria-label="Assistência presencial">
+        <button type="button" id="pp" class="plus" aria-label="Mais um">+</button>
+      </div>
+      <div class="quick"><button type="button" data-a="5">+5</button><button type="button" data-a="10">+10</button><button type="button" data-a="-5">−5</button></div>
+    </div>
+
+    <div class="blk">
+      <div class="blkh"><b>Zoom</b><span class="mute">digite o total ou calcule pela enquete</span></div>
+      <input type="number" id="zoom" min="0" step="1" inputmode="numeric" required aria-label="Assistência Zoom" class="zin">
+      <details id="enq">
+        <summary>Calcular pela enquete do Zoom</summary>
+        <p class="mute" style="margin:8px 0">“Quantas pessoas estão assistindo na sua casa?” Informe quantas respostas teve cada opção.</p>
+        <div class="poll" id="poll"></div>
+        <label class="lin">Participantes no Zoom (opcional)<input id="npart" type="number" min="0" inputmode="numeric" placeholder="—"></label>
+        <div class="lin">Quem não respondeu conta como
+          <span class="s2" id="nr"><button type="button" data-v="0" aria-pressed="true">0</button><button type="button" data-v="1" aria-pressed="false">1</button></span></div>
+        <p class="mute" id="resp" style="margin:6px 0 0"></p>
+        <button class="btn" type="button" id="usarenq" style="margin-top:10px;width:100%">Usar no Zoom: <span id="enqz">0</span></button>
+      </details>
+    </div>
+
+    <div class="tot"><span>Total</span><b id="tot">0</b></div>
+
+    <div class="row">
+      <button class="btn" id="salvar" type="submit">Salvar</button>
+      <button class="btn ghost" id="cancelar" type="button" hidden>Cancelar edição</button>
+      <button class="btn ghost" id="zerar" type="button">Zerar</button>
+    </div>
+    <div class="msg" id="msg" role="status"></div>
+
+    <div class="wamsg">
+      <div class="blkh"><b>Mensagem</b><span class="mute">para o grupo</span></div>
+      <pre id="wtxt"></pre>
+      <div class="row">
+        <a class="btn wa" id="wa" target="_blank" rel="noopener">Enviar no WhatsApp</a>
+        <button class="btn ghost" id="wcopy" type="button">Copiar</button>
+      </div>
+      <p class="msg" id="wmsg" role="status"></p>
+    </div>
+  </form>
+  <p class="mute" id="modo">Conectando…</p>
+</section>
+
+<style>
+.rhead{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap}
+.rhead h2{font-size:clamp(26px,4vw,36px);text-transform:capitalize}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px;margin:20px 0}
+.tile{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--bg)}
+.tile h3{margin:0 0 8px;font-size:15px;color:var(--mute);font-weight:600}
+.big{font-size:clamp(34px,6vw,48px);font-weight:800;line-height:1}
+.kv{display:grid;grid-template-columns:1fr auto auto;gap:4px 14px;margin-top:12px;font-size:15px}
+.kv b{text-align:right;font-variant-numeric:tabular-nums}
+.kv .h{font-size:13px;color:var(--mute);text-align:right}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.act{display:flex;gap:6px;justify-content:flex-end}
+.mini{min-height:44px;min-width:44px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;cursor:pointer;padding:0 10px}
+.mini.del{color:var(--bad)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.rel{min-width:520px;font-size:15px}
+.rel th,.rel td{padding:10px 7px}
+.rel th{white-space:nowrap;font-size:12.5px}
+.rel th.grp{text-align:center;color:var(--ink);font-size:14px;border-bottom:2px solid var(--acc)}
+.rel td,.rel th{border-inline-start:1px solid var(--line)}
+.rel tbody tr{cursor:pointer}
+.rel tbody tr:hover{background:var(--acc2)}
+.rel tbody tr.sel{background:var(--acc2);box-shadow:inset 4px 0 0 var(--acc)}
+.rel td:first-child{font-weight:700;text-transform:capitalize;white-space:nowrap}
+.gs{border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 24px;background:var(--bg)}
+.gsrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+@media(max-width:600px){.gsrow{grid-template-columns:minmax(0,1fr)}}
+.gs .btn.ghost{display:inline-flex;align-items:center;text-decoration:none}
+.gshead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.chip{font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--acc2);color:var(--acc)}
+.chip.w{background:light-dark(#fff4d6,#3a3016);color:light-dark(#8a5a00,#f0c96a)}
+.chip.e{background:light-dark(#fde8e3,#3d1d16);color:var(--bad)}
+#cfgbox{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+#cfgbox summary{cursor:pointer;font-weight:700;color:var(--acc);min-height:36px;display:flex;align-items:center}
+.passos{padding-left:20px;margin:8px 0;display:grid;gap:6px;font-size:15px}
+.passos a{color:var(--acc);font-weight:600}
+code{font-size:13px;background:var(--acc2);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.cfgform{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px}
+@media(max-width:600px){.cfgform{grid-template-columns:minmax(0,1fr)}}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.empty{padding:28px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:12px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td.n{text-align:start}.stack .act{justify-content:flex-start}}
+</style>
+<section class="card" aria-labelledby="rt">
+  <h2 style="font-size:clamp(26px,4vw,34px)">Relatório mensal</h2>
+  <p class="mute" style="margin:.3em 0 14px">Assistência total = presencial + Zoom. Média = total ÷ nº de reuniões, arredondada.</p>
+  <div class="scroll"><table class="rel"><thead>
+    <tr><th rowspan="2">Mês</th><th colspan="3" class="grp">Meio de semana</th><th colspan="3" class="grp">Fim de semana</th></tr>
+    <tr><th class="n">Reuniões</th><th class="n">Assist. total</th><th class="n">Média</th><th class="n">Reuniões</th><th class="n">Assist. total</th><th class="n">Média</th></tr>
+  </thead><tbody id="relbody"></tbody></table></div>
+  <div class="row" style="margin:14px 0 22px;align-items:center">
+    <button class="btn ghost" id="copiar" type="button">Copiar mês selecionado</button>
+    <button class="btn ghost" id="copiarTudo" type="button">Copiar tabela inteira</button>
+    <span class="msg" id="cmsg" role="status"></span>
+  </div>
+  <div class="gs">
+    <div class="gshead"><h3 style="margin:0;font-size:17px">Planilha Google</h3><span class="chip" id="chip">…</span></div>
+    <p class="mute" style="margin:6px 0 10px">Cada reunião salva, editada ou excluída vai para a planilha (abas "Relatório" e "Reuniões"). Sem internet, fica guardada no aparelho e é enviada depois.</p>
+    <div class="row" style="align-items:center">
+      <button class="btn" id="gsenviar" type="button" disabled>Sincronizar agora</button>
+      <a id="gsabrir" class="btn ghost" href="#" target="_blank" rel="noopener" hidden>Abrir planilha</a>
+    </div>
+    <p class="msg" id="gsmsg" role="status" style="margin:8px 0 0"></p>
+    <details id="cfgbox">
+      <summary>Conectar à planilha (fazer uma vez)</summary>
+      <ol class="passos">
+        <li>Abra a sua planilha no Google Sheets → <b>Extensões → Apps Script</b>.</li>
+        <li>Apague o que estiver lá e cole o script <button class="mini" id="gscopiar" type="button">Copiar script</button> <a href="apps-script/Code.gs" download>baixar Code.gs</a> <span class="msg" id="gscmsg" role="status"></span></li>
+        <li>Na linha <code>const PIN = 'TROQUE-ESTE-PIN';</code> troque pelo seu PIN (ex.: <code>'7391'</code>) e salve.</li>
+        <li><b>Implantar → Nova implantação</b> → tipo <b>App da Web</b> · Executar como: <b>Eu</b> · Quem pode acessar: <b>Qualquer pessoa</b> → Implantar e autorize.</li>
+        <li>Copie a <b>URL do App da Web</b> (termina em <code>/exec</code>) e cole abaixo com o mesmo PIN.</li>
+      </ol>
+      <div class="cfgform">
+        <label>URL do App da Web<input id="gsurl" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+        <label>PIN<input id="gspin" type="password" autocomplete="off" placeholder="o mesmo do script"></label>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="gsconectar" type="button">Conectar</button><button class="btn ghost" id="gsdesc" type="button">Desconectar</button></div>
+      <p class="mute" style="margin:10px 0 0">Para usar em outro celular, abra o site nele e conecte com a mesma URL e PIN: todos veem os mesmos dados. Quem tiver a URL e o PIN consegue gravar na planilha — não divulgue.</p>
+    </details>
+  </div>
+  <div class="rhead" style="margin-bottom:8px">
+    <h3 style="margin:0;font-size:17px">Reuniões de <span id="rt" style="text-transform:none">—</span></h3>
+    <label style="font-weight:600">Mês<input type="month" id="mes"></label>
+  </div>
+  <div id="lista"></div>
+  <p class="msg" id="lmsg" role="status" style="margin-top:8px"></p>
+</section>
+</div>
+</div>
+
+<script type="text/plain" id="gscode">
+/**
+ * Relatório de reuniões — banco de dados na planilha
+ * Cole este código em: Planilha → Extensões → Apps Script (apague o que estiver lá).
+ * 1. Troque o PIN abaixo por um código só seu (o mesmo que você vai digitar no site).
+ * 2. Implantar → Nova implantação → Tipo: App da Web
+ *    Executar como: Eu  ·  Quem pode acessar: Qualquer pessoa
+ * 3. Copie a URL do App da Web e cole no site, junto com o PIN.
+ */
+const PIN = 'TROQUE-ESTE-PIN';
+
+const ABA_REU = 'Reuniões';
+const ABA_REL = 'Relatório';
+const CAB_REU = ['Data', 'Tipo', 'Presencial', 'Zoom', 'Total', 'id', 'tipo', 'comentario'];
+const CAB_REL = ['Mês', 'Meio de Semana', 'Assistência Total', 'Média Semanal', 'Final de Semana', 'Assistência Total', 'Média Semanal'];
+const NOMES = { meio: 'Meio de semana', fim: 'Fim de semana', especial: 'Especial' };
+
+function doGet() {
+  return json_({ ok: true, info: 'Relatório de reuniões: script ativo.' });
+}
+
+function doPost(e) {
+  let req;
+  try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, erro: 'pedido_invalido' }); }
+  if (!req || String(req.pin) !== String(PIN) || PIN === 'TROQUE-ESTE-PIN') return json_({ ok: false, erro: 'pin' });
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return json_({ ok: false, erro: 'ocupado' });
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let lista = lerReunioes_(ss);
+    const ops = Array.isArray(req.ops) ? req.ops.slice(0, 500) : [];
+    let mudou = false;
+    ops.forEach(function (op) {
+      if (op && op.op === 'set') {
+        const r = limpa_(op.r);
+        if (!r) return;
+        lista = lista.filter(function (x) { return x.id !== r.id && x.id !== op.antigo; });
+        lista.push(r); mudou = true;
+      } else if (op && op.op === 'del' && typeof op.id === 'string') {
+        const n = lista.length;
+        lista = lista.filter(function (x) { return x.id !== op.id; });
+        if (lista.length !== n) mudou = true;
+      }
+    });
+    if (mudou || req.reescrever) { gravaReunioes_(ss, lista); gravaRelatorio_(ss, lista); }
+    return json_({ ok: true, reunioes: lista, aplicadas: ops.length, planilha: ss.getUrl() });
+  } catch (err) {
+    return json_({ ok: false, erro: 'falha', detalhe: String(err && err.message || err).slice(0, 200) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function texto_(s) {
+  return String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60);
+}
+
+function seguro_(s) { // impede que um texto vire fórmula na planilha
+  return /^[=+\-@]/.test(s) ? "'" + s : s;
+}
+
+function limpa_(r) {
+  if (!r || !/^\d{4}-\d{2}-\d{2}$/.test(r.data) || !NOMES[r.tipo]) return null;
+  const n = function (v) { v = parseInt(v, 10); return v >= 0 && v < 100000 ? v : 0; };
+  const o = { id: r.tipo + '_' + r.data, tipo: r.tipo, data: r.data, presencial: n(r.presencial), zoom: n(r.zoom), coment: '' };
+  if (r.tipo === 'especial') o.coment = texto_(r.coment);
+  return o;
+}
+
+function aba_(ss, nome, cab) {
+  let sh = ss.getSheetByName(nome);
+  if (!sh) {
+    sh = ss.insertSheet(nome);
+    sh.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold').setHorizontalAlignment('center');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function iso_(v, tz) {
+  if (v instanceof Date) return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+  const m = String(v).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? String(v) : '';
+}
+
+function lerReunioes_(ss) {
+  const sh = aba_(ss, ABA_REU, CAB_REU);
+  const tz = ss.getSpreadsheetTimeZone();
+  const n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  const linhas = sh.getRange(2, 1, n, 8).getValues();
+  const vistos = {};
+  const lista = [];
+  linhas.forEach(function (l) {
+    const data = iso_(l[0], tz);
+    if (!data) return;
+    let tipo = String(l[6] || '');
+    let coment = String(l[7] || '');
+    if (!NOMES[tipo]) { // linhas antigas sem as colunas de controle
+      const t = String(l[1] || '').toLowerCase();
+      tipo = t.indexOf('meio') === 0 ? 'meio' : t.indexOf('fim') === 0 || t.indexOf('final') === 0 ? 'fim' : t.indexOf('especial') === 0 ? 'especial' : '';
+      const m = String(l[1] || '').match(/\((.*)\)/);
+      if (m) coment = m[1];
+    }
+    if (!tipo) return;
+    const r = limpa_({ tipo: tipo, data: data, presencial: l[2], zoom: l[3], coment: coment });
+    if (r && !vistos[r.id]) { vistos[r.id] = 1; lista.push(r); }
+  });
+  return lista;
+}
+
+function nomeDe_(x) {
+  return x.tipo === 'especial' ? 'Especial' + (x.coment ? ' (' + x.coment + ')' : '') : NOMES[x.tipo];
+}
+
+function dataDe_(iso) {
+  const p = iso.split('-').map(Number);
+  return new Date(p[0], p[1] - 1, p[2]);
+}
+
+function gravaReunioes_(ss, lista) {
+  const sh = aba_(ss, ABA_REU, CAB_REU);
+  lista.sort(function (a, b) { return a.data < b.data ? -1 : a.data > b.data ? 1 : a.tipo < b.tipo ? -1 : 1; });
+  const linhas = [CAB_REU].concat(lista.map(function (x) {
+    return [dataDe_(x.data), seguro_(nomeDe_(x)), x.presencial, x.zoom, x.presencial + x.zoom, x.id, x.tipo, seguro_(x.coment)];
+  }));
+  const antes = sh.getLastRow();
+  if (antes > linhas.length) sh.getRange(linhas.length + 1, 1, antes - linhas.length, 8).clearContent();
+  sh.getRange(1, 1, linhas.length, 8).setValues(linhas);
+  sh.getRange(1, 1, 1, 8).setFontWeight('bold').setHorizontalAlignment('center');
+  if (linhas.length > 1) sh.getRange(2, 1, linhas.length - 1, 1).setNumberFormat('dd/mm/yyyy');
+  sh.hideColumns(6, 3);
+}
+
+function gravaRelatorio_(ss, lista) {
+  const sh = aba_(ss, ABA_REL, CAB_REL);
+  const meses = {};
+  lista.forEach(function (x) {
+    if (x.tipo === 'especial') return;
+    const ym = x.data.slice(0, 7);
+    const m = meses[ym] || (meses[ym] = { mn: 0, mt: 0, fn: 0, ft: 0 });
+    const t = x.presencial + x.zoom;
+    if (x.tipo === 'meio') { m.mn++; m.mt += t; } else { m.fn++; m.ft += t; }
+  });
+  const chaves = Object.keys(meses).sort();
+  const linhas = [CAB_REL].concat(chaves.map(function (ym) {
+    const m = meses[ym];
+    return [dataDe_(ym + '-01'), m.mn, m.mt, m.mn ? Math.round(m.mt / m.mn) : 0, m.fn, m.ft, m.fn ? Math.round(m.ft / m.fn) : 0];
+  }));
+  const antes = sh.getLastRow();
+  if (antes > linhas.length) sh.getRange(linhas.length + 1, 1, antes - linhas.length, 7).clearContent();
+  sh.getRange(1, 1, linhas.length, 7).setValues(linhas);
+  sh.getRange(1, 1, 1, 7).setFontWeight('bold').setHorizontalAlignment('center');
+  if (linhas.length > 1) sh.getRange(2, 1, linhas.length - 1, 1).setNumberFormat('dd/mm/yyyy');
+}
+</script>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const hoje=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const NOMES={meio:'Meio de semana',fim:'Fim de semana'};
+const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const fmtData=s=>{const[y,m,d]=s.split('-');return d+'/'+m+'/'+y};
+const nomeMes=ym=>{const[y,m]=ym.split('-');return MESES[+m-1]+' de '+y};
+const media=(t,n)=>n?(Math.round(t/n*10)/10).toLocaleString('pt-BR'):'—';
+
+let itens=[]; // {id,tipo,data,presencial,zoom}
+let editando=null;
+
+// ---------- relatório ----------
+const mediaInt=(t,n)=>n?Math.round(t/n):0;
+const meses=()=>[...new Set(itens.map(x=>x.data.slice(0,7)))].sort().reverse();
+function linhaMes(ym){
+  const {r}=resumo(ym);
+  return {ym,mn:r.meio.n,mt:r.meio.tot,mm:mediaInt(r.meio.tot,r.meio.n),fn:r.fim.n,ft:r.fim.tot,fm:mediaInt(r.fim.tot,r.fim.n)};
+}
+const tsv=l=>['01/'+l.ym.slice(5)+'/'+l.ym.slice(0,4),l.mn,l.mt,l.mm,l.fn,l.ft,l.fm].join('\t');
+const CAB=['Mês','Meio de Semana','Assistência Total','Média Semanal','Final de Semana','Assistência Total','Média Semanal'].join('\t');
+function renderRel(sel){
+  const ms=meses();
+  if(!ms.includes(sel))ms.unshift(sel);
+  ms.sort().reverse();
+  $('relbody').innerHTML=ms.map(ym=>{const l=linhaMes(ym);const[y,m]=ym.split('-');
+    return `<tr data-ym="${esc(ym)}" class="${ym===sel?'sel':''}"><td>${esc(MESES[+m-1]+'/'+y)}</td><td class="n">${l.mn}</td><td class="n">${l.mt}</td><td class="n">${l.mn?l.mm:'—'}</td><td class="n">${l.fn}</td><td class="n">${l.ft}</td><td class="n">${l.fn?l.fm:'—'}</td></tr>`}).join('');
+}
+$('relbody').addEventListener('click',e=>{const tr=e.target.closest('tr[data-ym]');if(tr){$('mes').value=tr.dataset.ym;render()}});
+function resumo(ym){
+  const doMes=itens.filter(x=>x.data.startsWith(ym)).sort((a,b)=>a.data.localeCompare(b.data)||a.tipo.localeCompare(b.tipo));
+  const r={};
+  for(const t of ['meio','fim']){
+    const l=doMes.filter(x=>x.tipo===t);
+    const p=l.reduce((s,x)=>s+x.presencial,0), z=l.reduce((s,x)=>s+x.zoom,0);
+    r[t]={n:l.length,p,z,tot:p+z};
+  }
+  return {doMes,r};
+}
+
+function render(){
+  const ym=$('mes').value||hoje().slice(0,7);
+  $('rt').textContent=nomeMes(ym);
+  const {doMes}=resumo(ym);
+  renderRel(ym);
+  if(!doMes.length){$('lista').innerHTML='<div class="empty">Nenhuma reunião registrada neste mês.</div>';return}
+  $('lista').innerHTML=`<table class="stack"><thead><tr><th>Data</th><th>Tipo</th><th class="n">Presencial</th><th class="n">Zoom</th><th class="n">Total</th><th><span class="mute" style="font-size:0">Ações</span></th></tr></thead><tbody>${
+    doMes.map(x=>`<tr><td>${esc(fmtData(x.data))}</td><td>${esc(nomeDe(x))}</td><td class="n">${x.presencial}</td><td class="n">${x.zoom}</td><td class="n"><b>${x.presencial+x.zoom}</b></td>
+      <td><div class="act"><button class="mini" data-ed="${esc(x.id)}" type="button">Editar</button><button class="mini del" data-del="${esc(x.id)}" type="button" title="Exclui do app e da planilha">Excluir</button></div></td></tr>`).join('')
+  }</tbody></table>`;
+}
+
+function textoRelatorio(){
+  const ym=$('mes').value; const {r}=resumo(ym);
+  const linhas=['Relatório de reuniões — '+nomeMes(ym),''];
+  for(const t of ['meio','fim']){const x=r[t];
+    linhas.push(NOMES[t]+': '+x.n+' reunião(ões)',
+      '  Presencial: total '+x.p+' | média '+media(x.p,x.n),
+      '  Zoom: total '+x.z+' | média '+media(x.z,x.n),
+      '  Geral: total '+x.tot+' | média '+media(x.tot,x.n),'');}
+  const n=r.meio.n+r.fim.n,p=r.meio.p+r.fim.p,z=r.meio.z+r.fim.z;
+  linhas.push('Total do mês (os dois tipos): '+n+' reunião(ões)',
+    '  Presencial: total '+p+' | média '+media(p,n),
+    '  Zoom: total '+z+' | média '+media(z,n),
+    '  Geral: total '+(p+z)+' | média '+media(p+z,n));
+  return linhas.join('\n').trim();
+}
+
+// ---------- formulário ----------
+const DIAS=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+const int=v=>Math.max(0,parseInt(v,10)||0);
+const tipoSel=()=>document.querySelector('input[name=tipo]:checked').value;
+const setTipo=t=>{document.querySelector(`input[name=tipo][value=${t}]`).checked=true;$('cwrap').hidden=t!=='especial'};
+function autoTipo(){
+  const v=$('data').value;if(!v){$('auto').textContent='';return}
+  const[y,m,d]=v.split('-').map(Number);const dia=new Date(y,m-1,d).getDay();
+  if(tipoSel()==='especial'){$('auto').textContent=DIAS[dia]+' · reunião especial (não entra nas médias)';return}
+  const t=(dia===0||dia===6)?'fim':'meio';setTipo(t);
+  $('auto').textContent=DIAS[dia]+' → '+NOMES[t].toLowerCase()+' (detectado pela data; dá pra trocar acima)';
+}
+$('data').addEventListener('change',()=>{autoTipo();atualiza()});
+document.querySelectorAll('input[name=tipo]').forEach(r=>r.addEventListener('change',()=>{setTipo(tipoSel());autoTipo();atualiza()}));
+
+// enquete do Zoom
+let Q=[0,0,0,0,0,0,0], NR=0;
+$('poll').innerHTML=Q.map((_,i)=>`<div class="pr"><b>${i} ${i===1?'pessoa':'pessoas'}</b><div class="bar"><i id="b${i}"></i></div>
+<div class="st"><button type="button" data-i="${i}" data-s="-1" aria-label="Menos uma resposta">−</button><input id="q${i}" type="number" inputmode="numeric" min="0" value="0" aria-label="Respostas para ${i}"><button type="button" data-i="${i}" data-s="1" aria-label="Mais uma resposta">+</button></div>
+<span class="sub" id="s${i}"></span></div>`).join('');
+function calcEnq(){
+  const resp=Q.reduce((a,b)=>a+b,0), pessoas=Q.reduce((a,c,i)=>a+c*i,0);
+  const n=$('npart').value===''?null:int($('npart').value), sem=n===null?0:Math.max(0,n-resp);
+  return {resp,n,sem,z:pessoas+sem*NR};
+}
+function renderEnq(){
+  const r=calcEnq(),max=Math.max(1,...Q);
+  Q.forEach((c,i)=>{if(document.activeElement!==$('q'+i))$('q'+i).value=c;$('b'+i).style.width=(c/max*100)+'%';$('s'+i).textContent=c&&i?'= '+c*i:''});
+  document.querySelectorAll('#nr button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.v===NR)));
+  $('resp').textContent=r.n===null?`${r.resp} responderam. Informe os participantes para contar quem não respondeu.`
+    :`${r.resp} de ${r.n} responderam · ${r.sem} sem resposta (geralmente o anfitrião; por isso o padrão é 0).`;
+  $('enqz').textContent=r.z;
+}
+$('poll').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;Q[+b.dataset.i]=Math.max(0,Q[+b.dataset.i]+ +b.dataset.s);renderEnq();rascunho()});
+$('poll').addEventListener('input',e=>{const m=e.target.id.match(/^q(\d)$/);if(m){Q[+m[1]]=int(e.target.value);renderEnq();rascunho()}});
+$('npart').addEventListener('input',()=>{renderEnq();rascunho()});
+$('nr').addEventListener('click',e=>{const b=e.target.closest('button');if(b){NR=+b.dataset.v;renderEnq();rascunho()}});
+$('usarenq').addEventListener('click',()=>{$('zoom').value=calcEnq().z;atualiza();$('zoom').focus()});
+
+// contador presencial
+const addP=n=>{$('pres').value=Math.max(0,int($('pres').value)+n);atualiza()};
+$('pp').addEventListener('click',()=>addP(1));
+$('pm').addEventListener('click',()=>addP(-1));
+document.querySelectorAll('.quick [data-a]').forEach(b=>b.addEventListener('click',()=>addP(+b.dataset.a)));
+
+// total + mensagem
+function nomeDe(x){return x.tipo==='especial'?'Especial'+(x.coment?' ('+x.coment+')':''):(NOMES[x.tipo]||x.tipo)}
+function textoMsg(){
+  const p=int($('pres').value),z=int($('zoom').value),d=$('data').value;
+  const tipo=nomeDe({tipo:tipoSel(),coment:$('coment').value.trim()});
+  return `Assistência ${d?fmtData(d):'—'} – ${tipo}\n\nPresencial - ${p}\nZoom - ${z}\nTotal - ${p+z}`;
+}
+function atualiza(){
+  $('tot').textContent=int($('pres').value)+int($('zoom').value);
+  const m=textoMsg();$('wtxt').textContent=m;$('wa').href='https://wa.me/?text='+encodeURIComponent(m);
+  rascunho();
+}
+$('f').addEventListener('input',atualiza);
+$('wcopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(textoMsg());$('wmsg').textContent='Mensagem copiada.'}catch(e){$('wmsg').textContent='Não deu para copiar aqui; selecione o texto.'}setTimeout(()=>$('wmsg').textContent='',2500)});
+
+// rascunho: não perde a contagem se fechar a página
+const RK='reunioes-rascunho';
+function rascunho(){if(editando)return;try{localStorage.setItem(RK,JSON.stringify({dia:hoje(),t:tipoSel(),c:$('coment').value,d:$('data').value,p:$('pres').value,z:$('zoom').value,q:Q,n:$('npart').value,nr:NR}))}catch(e){}}
+function restaura(){try{const s=JSON.parse(localStorage.getItem(RK)||'null');if(!s||s.dia!==hoje())return;
+  setTipo(s.t||'meio');$('coment').value=s.c||'';$('data').value=s.d||hoje();$('pres').value=s.p??'';$('zoom').value=s.z??'';
+  if(Array.isArray(s.q)&&s.q.length===7)Q=s.q.map(int);$('npart').value=s.n||'';NR=s.nr?1:0}catch(e){}}
+
+function limpar(){editando=null;$('f').reset();setTipo('meio');$('data').value=hoje();Q=Q.map(()=>0);NR=0;autoTipo();renderEnq();
+  $('cancelar').hidden=true;$('salvar').textContent='Salvar';try{localStorage.removeItem(RK)}catch(e){}atualiza()}
+function aviso(t,ok=true){$('msg').textContent=t;$('msg').style.color=ok?'var(--acc)':'var(--bad)';clearTimeout(aviso.t);aviso.t=setTimeout(()=>$('msg').textContent='',ok?5000:15000)}
+function avisoL(t,ok=true){$('lmsg').textContent=t;$('lmsg').style.color=ok?'var(--acc)':'var(--bad)';clearTimeout(avisoL.t);avisoL.t=setTimeout(()=>$('lmsg').textContent='',ok?6000:15000)}
+$('zerar').addEventListener('click',()=>{const k=$('zerar');if(k.dataset.c){delete k.dataset.c;k.textContent='Zerar';limpar();aviso('Formulário zerado.')}else{k.dataset.c=1;k.textContent='Toque de novo';setTimeout(()=>{delete k.dataset.c;k.textContent='Zerar'},3000)}});
+
+$('f').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const tipo=tipoSel(), coment=tipo==='especial'?$('coment').value.trim().slice(0,60):'';
+  const data=$('data').value, presencial=parseInt($('pres').value,10), zoom=parseInt($('zoom').value,10);
+  if(!data||!(presencial>=0)||!(zoom>=0)){aviso('Preencha data e assistências com números ≥ 0.',false);return}
+  const id=tipo+'_'+data;
+  if(id!==editando&&itens.some(x=>x.id===id)&&!$('salvar').dataset.conf){
+    $('salvar').dataset.conf='1';$('salvar').textContent='Substituir?';
+    aviso('Já existe reunião '+nomeDe({tipo}).toLowerCase()+' em '+fmtData(data)+'. Clique de novo para substituir.',false);return}
+  delete $('salvar').dataset.conf;
+  aviso(cfg.url?'Salvando e enviando para a planilha…':'Salvando…');
+  try{
+    const o={id,tipo,data,presencial,zoom};if(coment)o.coment=coment;
+    const okP=await store.set(o,editando&&editando!==id?editando:null);
+    $('mes').value=data.slice(0,7);
+    aviso((editando?'Reunião atualizada':'Reunião salva')+(okP===true?' no aparelho e na planilha.':okP===false?(navigator.onLine?' no aparelho; a planilha ainda não recebeu — veja o aviso na área da planilha.':' no aparelho. Sem internet: vai para a planilha quando a conexão voltar.'):' neste aparelho.'),okP!==false||!navigator.onLine);
+    const msgSalva=textoMsg();
+    editando=null;$('cancelar').hidden=true;$('salvar').textContent='Salvar';
+    try{localStorage.removeItem(RK)}catch(e){}
+    render();$('wtxt').textContent=msgSalva;
+  }catch(err){aviso('Não foi possível salvar. Tente de novo.',false)}
+});
+$('f').addEventListener('input',()=>{if($('salvar').dataset.conf){delete $('salvar').dataset.conf;$('salvar').textContent=editando?'Salvar alterações':'Salvar'}});
+$('cancelar').addEventListener('click',limpar);
+$('mes').addEventListener('change',render);
+
+$('lista').addEventListener('click',async e=>{
+  const ed=e.target.closest('[data-ed]'), del=e.target.closest('[data-del]');
+  if(ed){const x=itens.find(i=>i.id===ed.dataset.ed);if(!x)return;
+    editando=x.id;setTipo(x.tipo);$('coment').value=x.coment||'';
+    $('data').value=x.data;$('pres').value=x.presencial;$('zoom').value=x.zoom;autoTipo();atualiza();
+    $('cancelar').hidden=false;$('salvar').textContent='Salvar alterações';$('pres').focus();}
+  if(del){
+    if(del.dataset.conf!=='1'){del.dataset.conf='1';del.textContent='Confirmar?';setTimeout(()=>{if(del.isConnected){del.dataset.conf='';del.textContent='Excluir'}},4000);return}
+    avisoL(cfg.url?'Excluindo do aparelho e da planilha…':'Excluindo…');
+    try{const okP=await store.del(del.dataset.del);if(editando===del.dataset.del)limpar();
+      avisoL(okP===true?'Reunião excluída do aparelho e da planilha.':okP===false?(navigator.onLine?'Excluída do aparelho; a planilha ainda não recebeu — veja o aviso na área da planilha.':'Excluída do aparelho. Sem internet: sai da planilha quando a conexão voltar.'):'Reunião excluída.',okP!==false||!navigator.onLine)}catch(err){avisoL('Não foi possível excluir.',false)}
+  }
+});
+
+async function copiar(txt){
+  try{await navigator.clipboard.writeText(txt);$('cmsg').textContent='Copiado! Cole direto na planilha.'}
+  catch(e){$('cmsg').textContent='Não deu para copiar aqui.'}
+  setTimeout(()=>$('cmsg').textContent='',3000);
+}
+$('copiar').addEventListener('click',()=>copiar(tsv(linhaMes($('mes').value))));
+$('copiarTudo').addEventListener('click',()=>copiar([CAB,...meses().sort().map(ym=>tsv(linhaMes(ym)))].join('\n')));
+
+// ---------- armazenamento: aparelho + planilha Google (Apps Script) ----------
+const K={cache:'rr-cache',fila:'rr-fila',cfg:'rr-config',vis:'rr-ultima-sinc'};
+const ler=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');return v??d}catch(e){return d}};
+const grava=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let cfg=ler(K.cfg,{url:'',pin:'',planilha:''});
+let fila=ler(K.fila,[]);
+itens=ler(K.cache,[]);
+function aplica(lista,op){
+  if(op.op==='set'){lista=lista.filter(x=>x.id!==op.r.id&&x.id!==op.antigo);lista.push(op.r)}
+  else if(op.op==='del')lista=lista.filter(x=>x.id!==op.id);
+  return lista;
+}
+const store={
+  async set(o,antigo){return enfileira({op:'set',r:o,antigo:antigo||undefined})},
+  async del(id){return enfileira({op:'del',id})}
+};
+function enfileira(op){
+  itens=aplica(itens,op);grava(K.cache,itens);
+  fila.push(op);grava(K.fila,fila);render();
+  return sincronizar();
+}
+let sincronizando=null;
+async function chamar(payload){
+  const r=await fetch(cfg.url,{method:'POST',body:JSON.stringify(payload),headers:{'Content-Type':'text/plain;charset=utf-8'},redirect:'follow'});
+  if(!r.ok)throw {code:'http',status:r.status};
+  let j;try{j=await r.json()}catch(e){throw {code:'resposta'}}
+  if(!j.ok)throw {code:j.erro||'falha',detalhe:j.detalhe};
+  return j;
+}
+async function sincronizar(){
+  if(!cfg.url||!cfg.pin){estado();return null}
+  if(sincronizando){await sincronizando.catch(()=>{});if(!fila.length)return true}
+  sincronizando=(async()=>{
+    if(!navigator.onLine)throw {code:'offline'};
+    const env=fila.slice();
+    const j=await chamar({pin:cfg.pin,ops:env});
+    fila=fila.slice(env.length);grava(K.fila,fila);
+    let lista=Array.isArray(j.reunioes)?j.reunioes.map(x=>({id:String(x.id),tipo:String(x.tipo),data:String(x.data),presencial:+x.presencial||0,zoom:+x.zoom||0,coment:x.coment?String(x.coment):''})):itens;
+    fila.forEach(op=>{lista=aplica(lista,op)});
+    itens=lista;grava(K.cache,itens);
+    if(j.planilha&&/^https:\/\/docs\.google\.com\//.test(j.planilha)&&j.planilha!==cfg.planilha){cfg.planilha=j.planilha;grava(K.cfg,cfg)}
+    grava(K.vis,Date.now());render();
+  })();
+  try{await sincronizando;estado();return true}
+  catch(e){estado(e);return false}
+  finally{sincronizando=null}
+}
+const ERROS={offline:'Sem internet. Tudo fica salvo no aparelho e vai para a planilha quando a conexão voltar.',
+  pin:'PIN errado ou não configurado no script. Confira o PIN no Apps Script e aqui.',
+  ocupado:'A planilha está ocupada. Tentando de novo em instantes…',
+  http:'Não consegui falar com o script. Confira a URL e se a implantação está como "Qualquer pessoa".',
+  resposta:'A URL não respondeu como o script esperado. Confira se colou a URL do App da Web (termina em /exec).',
+  falha:'O script deu erro na planilha.'};
+function estado(e){
+  const n=fila.length, t=ler(K.vis,0);
+  const quando=t?new Date(t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+  let txt,ok=true,chip,cls='';
+  if(!cfg.url){txt='Planilha não conectada: os dados ficam só neste aparelho. Abra "Conectar à planilha".';chip='Só neste aparelho';cls='w'}
+  else if(e){txt=(ERROS[e.code]||ERROS.falha)+(e.detalhe?' ('+e.detalhe+')':'')+(n?` · ${n} alteração(ões) aguardando envio.`:'');ok=e.code==='offline';chip=e.code==='offline'?`Offline · ${n} pendente(s)`:'Erro na planilha';cls=e.code==='offline'?'w':'e'}
+  else if(n){txt=`${n} alteração(ões) aguardando envio…`;chip=`${n} pendente(s)`;cls='w'}
+  else{txt='Planilha em dia'+(quando?' · última sincronização '+quando:'')+'.';chip='Sincronizado'}
+  $('gsmsg').textContent=txt;$('gsmsg').style.color=ok?'var(--acc)':'var(--bad)';
+  $('chip').textContent=chip;$('chip').className='chip '+cls;
+  $('gsabrir').hidden=!cfg.planilha;if(cfg.planilha)$('gsabrir').href=cfg.planilha;
+  $('gsenviar').disabled=!cfg.url;
+  $('modo').textContent=cfg.url?'Salvo no aparelho e na planilha Google.':'Salvo só neste aparelho.';
+}
+$('gsenviar').addEventListener('click',sincronizar);
+$('gsconectar').addEventListener('click',async()=>{
+  const url=$('gsurl').value.trim(),pin=$('gspin').value.trim();
+  if(!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)){$('gsmsg').textContent='A URL deve começar com https://script.google.com/… (a URL do App da Web).';$('gsmsg').style.color='var(--bad)';return}
+  if(!pin){$('gsmsg').textContent='Digite o PIN que você colocou no script.';$('gsmsg').style.color='var(--bad)';return}
+  cfg={url,pin,planilha:''};grava(K.cfg,cfg);
+  $('gsmsg').textContent='Conectando…';$('gsmsg').style.color='var(--acc)';
+  const ok=await sincronizar();
+  if(ok){$('cfgbox').open=false;$('gsmsg').textContent='Conectado! '+$('gsmsg').textContent}
+});
+$('gsdesc').addEventListener('click',()=>{const b=$('gsdesc');if(!b.dataset.c){b.dataset.c=1;b.textContent='Toque de novo para desconectar';setTimeout(()=>{delete b.dataset.c;b.textContent='Desconectar'},3000);return}
+  delete b.dataset.c;b.textContent='Desconectar';cfg={url:'',pin:'',planilha:''};grava(K.cfg,cfg);$('gsurl').value='';$('gspin').value='';estado()});
+$('gscopiar').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('gscode').textContent.trim());$('gscmsg').textContent='Script copiado.'}catch(e){$('gscmsg').textContent='Não deu para copiar; baixe o arquivo Code.gs.'}setTimeout(()=>$('gscmsg').textContent='',3000)});
+window.addEventListener('online',sincronizar);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sincronizar()});
+setInterval(()=>{if(fila.length)sincronizar()},30000);
+
+// ---------- início ----------
+$('data').value=hoje();restaura();autoTipo();renderEnq();atualiza();$('mes').value=hoje().slice(0,7);
+$('gsurl').value=cfg.url||'';$('gspin').value=cfg.pin||'';
+render();estado();sincronizar();
+
+// ---------- PWA ----------
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+let instalar=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instalar=e;$('instalar').hidden=false});
+window.addEventListener('appinstalled',()=>{$('instalar').hidden=true;instalar=null});
+$('instalar').addEventListener('click',async()=>{if(!instalar)return;instalar.prompt();await instalar.userChoice.catch(()=>{});instalar=null;$('instalar').hidden=true});
+const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)&&!window.MSStream, app=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+if(ios&&!app)$('iosdica').hidden=false;
+}
+</script>
+</body>
+</html>
